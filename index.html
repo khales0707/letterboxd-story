@@ -105,6 +105,52 @@
       reader.readAsDataURL(file);
     });
 
+    function drawLetterboxdDots(startX, centerY, r, step) {
+      const cx1 = startX + r;
+      const cx2 = cx1 + step;
+      const cx3 = cx2 + step;
+
+      // 1. Círculo naranja
+      ctx.beginPath();
+      ctx.arc(cx1, centerY, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff8000';
+      ctx.fill();
+
+      // 2. Círculo verde
+      ctx.beginPath();
+      ctx.arc(cx2, centerY, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#00e054';
+      ctx.fill();
+
+      // 3. Círculo azul
+      ctx.beginPath();
+      ctx.arc(cx3, centerY, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#40bcf4';
+      ctx.fill();
+
+      // 4. Intersección blanca entre naranja y verde
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx1, centerY, r, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.beginPath();
+      ctx.arc(cx2, centerY, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.restore();
+
+      // 5. Intersección blanca entre verde y azul
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx2, centerY, r, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.beginPath();
+      ctx.arc(cx3, centerY, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.restore();
+    }
+
     function draw() {
       ctx.clearRect(0, 0, c.width, c.height);
 
@@ -189,7 +235,7 @@
       ctx.font = '700 46px system-ui, sans-serif';
       ctx.fillText(starsText, centerX, cardY + cardH + 140);
 
-      // Separador "— ON —" centrado al mismo ancho que el bloque de abajo
+      // Separador "— ON —" centrado
       const onY = cardY + cardH + 202;
       const halfSpan = 210;
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
@@ -205,26 +251,19 @@
       ctx.font = '600 24px system-ui, sans-serif';
       ctx.fillText('ON', centerX, onY + 1);
 
-      // 3 pelotas separadas + "Letterboxd" centrados como un solo bloque
+      // Logo oficial de Letterboxd (3 círculos acoplados) + texto "Letterboxd"
       const brandY = cardY + cardH + 258;
-      const dotR = 11;
-      const dotGap = 32; // separación clara entre centros
+      const dotR = 16;          // radio de cada círculo
+      const dotStep = 26;       // distancia entre centros (< 2*dotR para que se acoplen)
       const brandText = 'Letterboxd';
       ctx.font = '700 44px system-ui, sans-serif';
       const textW = ctx.measureText(brandText).width;
-      const dotsBlockW = dotGap * 2 + dotR * 2;
-      const gapBetweenDotsAndText = 22;
+      const dotsBlockW = dotStep * 2 + dotR * 2;
+      const gapBetweenDotsAndText = 20;
       const totalW = dotsBlockW + gapBetweenDotsAndText + textW;
       const startX = centerX - totalW / 2;
 
-      const dotColors = ['#ff8000', '#00e054', '#40bcf4'];
-      for (let i = 0; i < 3; i++) {
-        const dx = startX + dotR + i * dotGap;
-        ctx.beginPath();
-        ctx.arc(dx, brandY, dotR, 0, Math.PI * 2);
-        ctx.fillStyle = dotColors[i];
-        ctx.fill();
-      }
+      drawLetterboxdDots(startX, brandY, dotR, dotStep);
 
       ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'left';
