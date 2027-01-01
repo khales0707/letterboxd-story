@@ -7,17 +7,21 @@
   <style>
     body { font-family: system-ui, sans-serif; background: #14181c; color: #fff; margin: 0; padding: 16px; }
     .grid { display: grid; gap: 10px; max-width: 480px; margin: 0 auto 16px; }
-    input, button { padding: 10px; border-radius: 8px; border: 1px solid #2c3440; background: #1f262d; color: #fff; }
-    button { background: #00e054; color: #0b1116; font-weight: 700; cursor: pointer; border: none; }
+    input, button, label { padding: 8px 10px; border-radius: 8px; border: 1px solid #2c3440; background: #1f262d; color: #fff; font-size: 14px; }
+    label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    input[type="file"] { border: none; padding: 0; background: transparent; max-width: 240px; }
+    button { background: #00e054; color: #0b1116; font-weight: 700; cursor: pointer; border: none; padding: 11px; }
     canvas { display: block; width: 100%; max-width: 420px; margin: 0 auto; background: repeating-conic-gradient(#2a2f36 0% 25%, #1b1f24 0% 50%) 50% / 20px 20px; border-radius: 12px; }
   </style>
 </head>
 <body>
   <div class="grid">
-    <input id="title" placeholder="Título (ej: Roman Holiday)" value="Roman Holiday" />
-    <input id="rating" type="number" min="0" max="5" step="0.5" value="5" />
-    <label>Póster (archivo): <input id="posterFile" type="file" accept="image/*" /></label>
-    <label>Avatar (archivo): <input id="avatarFile" type="file" accept="image/*" /></label>
+    <input id="title" placeholder="Título (ej: The Secret Agent)" value="The Secret Agent" />
+    <label>Puntaje (0 a 5): <input id="rating" type="number" min="0" max="5" step="0.5" value="5" style="width:90px" /></label>
+    <label>Sombra tenue: <input id="shadowAlpha" type="range" min="0" max="0.7" step="0.02" value="0.28" /></label>
+    <label><input id="whiteFrame" type="checkbox" style="width:auto" /> Marco blanco en el póster</label>
+    <label>Póster: <input id="posterFile" type="file" accept="image/*" /></label>
+    <label>Avatar: <input id="avatarFile" type="file" accept="image/*" /></label>
     <button id="renderBtn">Actualizar vista previa</button>
     <button id="downloadBtn">Descargar PNG transparente</button>
   </div>
@@ -39,74 +43,127 @@
     loadFile(document.getElementById('posterFile'), img => posterImg = img);
     loadFile(document.getElementById('avatarFile'), img => avatarImg = img);
 
-    function roundRect(x, y, w, h, r) {
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, r);
-    }
-
     function draw() {
-      ctx.clearRect(0, 0, c.width, c.height); // Fondo 100% transparente
+      ctx.clearRect(0, 0, c.width, c.height);
 
       const title = document.getElementById('title').value.trim();
       const rating = Math.max(0, Math.min(5, parseFloat(document.getElementById('rating').value) || 0));
+      const shadowAlpha = parseFloat(document.getElementById('shadowAlpha').value) || 0;
+      const whiteFrame = document.getElementById('whiteFrame').checked;
 
-      const cardX = 160, cardY = 640, cardW = 540, cardH = 810;
+      const cardX = 160, cardY = 620, cardW = 540, cardH = 810;
+      const centerX = cardX + cardW / 2;
 
-      // Póster redondeado
+      // Sombra tenue global para el bloque del póster
       ctx.save();
-      roundRect(cardX, cardY, cardW, cardH, 24);
+      ctx.shadowColor = `rgba(0, 0, 0, ${shadowAlpha})`;
+      ctx.shadowBlur = 34;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 14;
+
+      ctx.beginPath();
+      ctx.roundRect(cardX, cardY, cardW, cardH, 24);
+      ctx.fillStyle = whiteFrame ? '#ffffff' : '#1f262d';
+      ctx.fill();
+      ctx.restore();
+
+      // Póster (con margen blanco opcional)
+      const pad = whiteFrame ? 24 : 0;
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(cardX + pad, cardY + pad, cardW - pad * 2, cardH - pad * 2, whiteFrame ? 12 : 24);
       ctx.clip();
       if (posterImg) {
-        ctx.drawImage(posterImg, cardX, cardY, cardW, cardH);
+        ctx.drawImage(posterImg, cardX + pad, cardY + pad, cardW - pad * 2, cardH - pad * 2);
       } else {
         ctx.fillStyle = '#2c3440';
-        ctx.fillRect(cardX, cardY, cardW, cardH);
+        ctx.fillRect(cardX + pad, cardY + pad, cardW - pad * 2, cardH - pad * 2);
       }
       ctx.restore();
 
-      // Avatar circular arriba centrado al póster
-      const avR = 54, avX = cardX + cardW / 2, avY = cardY;
+      // Avatar circular arriba centrado
+      const avR = 56, avY = cardY - 6;
+      ctx.save();
+      ctx.shadowColor = `rgba(0, 0, 0, ${Math.min(0.85, shadowAlpha * 1.25)})`;
+      ctx.shadowBlur = 20;
+      ctx.shadowOffsetY = 8;
+      ctx.beginPath();
+      ctx.arc(centerX, avY, avR, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.restore();
+
       ctx.save();
       ctx.beginPath();
-      ctx.arc(avX, avY, avR, 0, Math.PI * 2);
-      ctx.closePath();
+      ctx.arc(centerX, avY, avR - 4, 0, Math.PI * 2);
       ctx.clip();
       if (avatarImg) {
-        ctx.drawImage(avatarImg, avX - avR, avY - avR, avR * 2, avR * 2);
+        ctx.drawImage(avatarImg, centerX - avR, avY - avR, avR * 2, avR * 2);
       } else {
         ctx.fillStyle = '#456';
-        ctx.fillRect(avX - avR, avY - avR, avR * 2, avR * 2);
+        ctx.fillRect(centerX - avR, avY - avR, avR * 2, avR * 2);
       }
       ctx.restore();
-      ctx.lineWidth = 6;
-      ctx.strokeStyle = '#14181c';
-      ctx.beginPath();
-      ctx.arc(avX, avY, avR, 0, Math.PI * 2);
-      ctx.stroke();
+
+      // Sombra tenue en textos y marca
+      ctx.save();
+      ctx.shadowColor = `rgba(0, 0, 0, ${Math.min(0.9, shadowAlpha * 1.4)})`;
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 6;
 
       // Título
       ctx.fillStyle = '#ffffff';
-      ctx.font = '700 44px system-ui, sans-serif';
+      ctx.font = '700 46px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(title, cardX + cardW / 2, cardY + cardH + 78);
+      ctx.textBaseline = 'middle';
+      ctx.fillText(title, centerX, cardY + cardH + 74);
 
       // Estrellas verdes
       const full = Math.floor(rating);
       const half = rating - full >= 0.5;
       const starsText = '★'.repeat(full) + (half ? '½' : '');
       ctx.fillStyle = '#00e054';
-      ctx.font = '700 42px system-ui, sans-serif';
-      ctx.fillText(starsText, cardX + cardW / 2, cardY + cardH + 138);
+      ctx.font = '700 44px system-ui, sans-serif';
+      ctx.fillText(starsText, centerX, cardY + cardH + 136);
 
-      // Pie "ON Letterboxd"
-      ctx.fillStyle = '#9ab';
-      ctx.font = '600 22px system-ui, sans-serif';
-      ctx.fillText('ON', cardX + cardW / 2, cardY + cardH + 184);
-      ctx.fillStyle = '#fff';
-      ctx.font = '700 34px system-ui, sans-serif';
-      ctx.fillText('Letterboxd', cardX + cardW / 2, cardY + cardH + 224);
+      // Separador "— ON —"
+      const onY = cardY + cardH + 196;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(centerX - 165, onY);
+      ctx.lineTo(centerX - 42, onY);
+      ctx.moveTo(centerX + 42, onY);
+      ctx.lineTo(centerX + 165, onY);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.font = '600 24px system-ui, sans-serif';
+      ctx.fillText('ON', centerX, onY + 1);
+
+      // 3 puntos Letterboxd + "Letterboxd"
+      const brandY = cardY + cardH + 248;
+      const dotR = 12;
+      const dotXs = [centerX - 156, centerX - 130, centerX - 104];
+      const dotColors = ['#ff8000', '#00e054', '#40bcf4'];
+      dotXs.forEach((x, i) => {
+        ctx.beginPath();
+        ctx.arc(x, brandY, dotR, 0, Math.PI * 2);
+        ctx.fillStyle = dotColors[i];
+        ctx.fill();
+      });
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 42px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Letterboxd', centerX - 80, brandY + 2);
+      ctx.restore();
     }
 
+    ['title', 'rating', 'shadowAlpha', 'whiteFrame'].forEach(id => {
+      document.getElementById(id).addEventListener('input', draw);
+      document.getElementById(id).addEventListener('change', draw);
+    });
     document.getElementById('renderBtn').addEventListener('click', draw);
     document.getElementById('downloadBtn').addEventListener('click', () => {
       draw();
