@@ -7,10 +7,11 @@
   <style>
     body { font-family: system-ui, sans-serif; background: #14181c; color: #fff; margin: 0; padding: 16px; }
     .grid { display: grid; gap: 10px; max-width: 480px; margin: 0 auto 16px; }
-    input, button, label { padding: 8px 10px; border-radius: 8px; border: 1px solid #2c3440; background: #1f262d; color: #fff; font-size: 14px; }
+    input, select, button, label { padding: 8px 10px; border-radius: 8px; border: 1px solid #2c3440; background: #1f262d; color: #fff; font-size: 14px; }
     label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     input[type="file"] { border: none; padding: 0; background: transparent; max-width: 240px; }
     button { background: #00e054; color: #0b1116; font-weight: 700; cursor: pointer; border: none; padding: 11px; }
+    .paste-box { padding: 12px; border: 1px dashed #4b5a6b; border-radius: 8px; text-align: center; cursor: pointer; background: #192026; }
     canvas { display: block; width: 100%; max-width: 420px; margin: 0 auto; background: repeating-conic-gradient(#2a2f36 0% 25%, #1b1f24 0% 50%) 50% / 20px 20px; border-radius: 12px; }
   </style>
 </head>
@@ -20,10 +21,20 @@
     <label>Puntaje (0 a 5): <input id="rating" type="number" min="0" max="5" step="0.5" value="5" style="width:90px" /></label>
     <label>Sombra tenue: <input id="shadowAlpha" type="range" min="0" max="0.7" step="0.02" value="0.28" /></label>
     <label><input id="whiteFrame" type="checkbox" style="width:auto" /> Marco blanco en el póster</label>
-    <label>Póster: <input id="posterFile" type="file" accept="image/*" /></label>
-    <label>Avatar: <input id="avatarFile" type="file" accept="image/*" /></label>
-    <button id="renderBtn">Actualizar vista previa</button>
-    <button id="downloadBtn">Descargar PNG transparente</button>
+
+    <label>Al pegar (Ctrl+V) va a:
+      <select id="pasteTarget">
+        <option value="poster">Póster</option>
+        <option value="avatar">Avatar</option>
+      </select>
+    </label>
+    <div id="pasteZone" class="paste-box" tabindex="0">Hacé clic acá y apretá <b>Ctrl+V</b> (o arrastrá una imagen)</div>
+    <button id="clearAvatarBtn" type="button">Borrar avatar guardado</button>
+
+    <label>Póster (archivo): <input id="posterFile" type="file" accept="image/*" /></label>
+    <label>Avatar (archivo): <input id="avatarFile" type="file" accept="image/*" /></label>
+    <button id="renderBtn" type="button">Actualizar vista previa</button>
+    <button id="downloadBtn" type="button">Descargar PNG transparente</button>
   </div>
   <canvas id="c" width="1080" height="1920"></canvas>
 
@@ -32,16 +43,67 @@
     const ctx = c.getContext('2d');
     let posterImg = null, avatarImg = null;
 
-    const loadFile = (input, cb) => input.addEventListener('change', e => {
-      const f = e.target.files[0];
-      if (!f) return;
+    function applyImageSrc(target, src) {
       const img = new Image();
-      img.onload = () => { cb(img); draw(); };
-      img.src = URL.createObjectURL(f);
+      img.onload = () => {
+        if (target === 'avatar') {
+          avatarImg = img;
+          try { localStorage.setItem('lb_avatar', src); } catch (_) {}
+        } else {
+          posterImg = img;
+        }
+        draw();
+      };
+      img.src = src;
+    }
+
+    const savedAvatar = localStorage.getItem('lb_avatar');
+    if (savedAvatar) applyImageSrc('avatar', savedAvatar);
+
+    document.getElementById('clearAvatarBtn').addEventListener('click', () => {
+      localStorage.removeItem('lb_avatar');
+      avatarImg = null;
+      draw();
     });
 
-    loadFile(document.getElementById('posterFile'), img => posterImg = img);
-    loadFile(document.getElementById('avatarFile'), img => avatarImg = img);
+    const loadFile = (input, target) => input.addEventListener('change', e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => applyImageSrc(target, reader.result);
+      reader.readAsDataURL(f);
+    });
+
+    loadFile(document.getElementById('posterFile'), 'poster');
+    loadFile(document.getElementById('avatarFile'), 'avatar');
+
+    const pasteTarget = document.getElementById('pasteTarget');
+    const pasteZone = document.getElementById('pasteZone');
+
+    window.addEventListener('paste', (e) => {
+      const items = e.clipboardData?.items || [];
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (!file) continue;
+          const reader = new FileReader();
+          reader.onload = () => applyImageSrc(pasteTarget.value, reader.result);
+          reader.readAsDataURL(file);
+          e.preventDefault();
+          break;
+        }
+      }
+    });
+
+    pasteZone.addEventListener('dragover', (e) => e.preventDefault());
+    pasteZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const file = e.dataTransfer?.files?.[0];
+      if (!file || !file.type.startsWith('image/')) return;
+      const reader = new FileReader();
+      reader.onload = () => applyImageSrc(pasteTarget.value, reader.result);
+      reader.readAsDataURL(file);
+    });
 
     function draw() {
       ctx.clearRect(0, 0, c.width, c.height);
@@ -51,23 +113,24 @@
       const shadowAlpha = parseFloat(document.getElementById('shadowAlpha').value) || 0;
       const whiteFrame = document.getElementById('whiteFrame').checked;
 
-      const cardX = 160, cardY = 620, cardW = 540, cardH = 810;
-      const centerX = cardX + cardW / 2;
+      // Centrado real en el lienzo de 1080px
+      const cardW = 540, cardH = 810;
+      const cardX = (c.width - cardW) / 2;
+      const cardY = 560;
+      const centerX = c.width / 2;
 
-      // Sombra tenue global para el bloque del póster
+      // Sombra tenue del póster
       ctx.save();
       ctx.shadowColor = `rgba(0, 0, 0, ${shadowAlpha})`;
       ctx.shadowBlur = 34;
-      ctx.shadowOffsetX = 0;
       ctx.shadowOffsetY = 14;
-
       ctx.beginPath();
       ctx.roundRect(cardX, cardY, cardW, cardH, 24);
       ctx.fillStyle = whiteFrame ? '#ffffff' : '#1f262d';
       ctx.fill();
       ctx.restore();
 
-      // Póster (con margen blanco opcional)
+      // Póster
       const pad = whiteFrame ? 24 : 0;
       ctx.save();
       ctx.beginPath();
@@ -81,7 +144,7 @@
       }
       ctx.restore();
 
-      // Avatar circular arriba centrado
+      // Avatar circular
       const avR = 56, avY = cardY - 6;
       ctx.save();
       ctx.shadowColor = `rgba(0, 0, 0, ${Math.min(0.85, shadowAlpha * 1.25)})`;
@@ -105,58 +168,67 @@
       }
       ctx.restore();
 
-      // Sombra tenue en textos y marca
+      // Textos y marca con sombra tenue
       ctx.save();
       ctx.shadowColor = `rgba(0, 0, 0, ${Math.min(0.9, shadowAlpha * 1.4)})`;
-      ctx.shadowBlur = 18;
+      ctx.shadowBlur = 16;
       ctx.shadowOffsetY = 6;
 
-      // Título
+      // Título centrado
       ctx.fillStyle = '#ffffff';
-      ctx.font = '700 46px system-ui, sans-serif';
+      ctx.font = '700 48px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(title, centerX, cardY + cardH + 74);
+      ctx.fillText(title, centerX, cardY + cardH + 76);
 
-      // Estrellas verdes
+      // Estrellas verdes centradas
       const full = Math.floor(rating);
       const half = rating - full >= 0.5;
       const starsText = '★'.repeat(full) + (half ? '½' : '');
       ctx.fillStyle = '#00e054';
-      ctx.font = '700 44px system-ui, sans-serif';
-      ctx.fillText(starsText, centerX, cardY + cardH + 136);
+      ctx.font = '700 46px system-ui, sans-serif';
+      ctx.fillText(starsText, centerX, cardY + cardH + 140);
 
-      // Separador "— ON —"
-      const onY = cardY + cardH + 196;
+      // Separador "— ON —" centrado al mismo ancho que el bloque de abajo
+      const onY = cardY + cardH + 202;
+      const halfSpan = 210;
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(centerX - 165, onY);
-      ctx.lineTo(centerX - 42, onY);
-      ctx.moveTo(centerX + 42, onY);
-      ctx.lineTo(centerX + 165, onY);
+      ctx.moveTo(centerX - halfSpan, onY);
+      ctx.lineTo(centerX - 44, onY);
+      ctx.moveTo(centerX + 44, onY);
+      ctx.lineTo(centerX + halfSpan, onY);
       ctx.stroke();
 
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
       ctx.font = '600 24px system-ui, sans-serif';
       ctx.fillText('ON', centerX, onY + 1);
 
-      // 3 puntos Letterboxd + "Letterboxd"
-      const brandY = cardY + cardH + 248;
-      const dotR = 12;
-      const dotXs = [centerX - 156, centerX - 130, centerX - 104];
+      // 3 pelotas separadas + "Letterboxd" centrados como un solo bloque
+      const brandY = cardY + cardH + 258;
+      const dotR = 11;
+      const dotGap = 32; // separación clara entre centros
+      const brandText = 'Letterboxd';
+      ctx.font = '700 44px system-ui, sans-serif';
+      const textW = ctx.measureText(brandText).width;
+      const dotsBlockW = dotGap * 2 + dotR * 2;
+      const gapBetweenDotsAndText = 22;
+      const totalW = dotsBlockW + gapBetweenDotsAndText + textW;
+      const startX = centerX - totalW / 2;
+
       const dotColors = ['#ff8000', '#00e054', '#40bcf4'];
-      dotXs.forEach((x, i) => {
+      for (let i = 0; i < 3; i++) {
+        const dx = startX + dotR + i * dotGap;
         ctx.beginPath();
-        ctx.arc(x, brandY, dotR, 0, Math.PI * 2);
+        ctx.arc(dx, brandY, dotR, 0, Math.PI * 2);
         ctx.fillStyle = dotColors[i];
         ctx.fill();
-      });
+      }
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = '700 42px system-ui, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText('Letterboxd', centerX - 80, brandY + 2);
+      ctx.fillText(brandText, startX + dotsBlockW + gapBetweenDotsAndText, brandY + 2);
       ctx.restore();
     }
 
