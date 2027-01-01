@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Letterboxd Story Sticker</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #14181c; color: #fff; margin: 0; padding: 16px; }
+    .grid { display: grid; gap: 10px; max-width: 480px; margin: 0 auto 16px; }
+    input, button { padding: 10px; border-radius: 8px; border: 1px solid #2c3440; background: #1f262d; color: #fff; }
+    button { background: #00e054; color: #0b1116; font-weight: 700; cursor: pointer; border: none; }
+    canvas { display: block; width: 100%; max-width: 420px; margin: 0 auto; background: repeating-conic-gradient(#2a2f36 0% 25%, #1b1f24 0% 50%) 50% / 20px 20px; border-radius: 12px; }
+  </style>
+</head>
+<body>
+  <div class="grid">
+    <input id="title" placeholder="Título (ej: Roman Holiday)" value="Roman Holiday" />
+    <input id="rating" type="number" min="0" max="5" step="0.5" value="5" />
+    <label>Póster (archivo): <input id="posterFile" type="file" accept="image/*" /></label>
+    <label>Avatar (archivo): <input id="avatarFile" type="file" accept="image/*" /></label>
+    <button id="renderBtn">Actualizar vista previa</button>
+    <button id="downloadBtn">Descargar PNG transparente</button>
+  </div>
+  <canvas id="c" width="1080" height="1920"></canvas>
+
+  <script>
+    const c = document.getElementById('c');
+    const ctx = c.getContext('2d');
+    let posterImg = null, avatarImg = null;
+
+    const loadFile = (input, cb) => input.addEventListener('change', e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const img = new Image();
+      img.onload = () => { cb(img); draw(); };
+      img.src = URL.createObjectURL(f);
+    });
+
+    loadFile(document.getElementById('posterFile'), img => posterImg = img);
+    loadFile(document.getElementById('avatarFile'), img => avatarImg = img);
+
+    function roundRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, c.width, c.height); // Fondo 100% transparente
+
+      const title = document.getElementById('title').value.trim();
+      const rating = Math.max(0, Math.min(5, parseFloat(document.getElementById('rating').value) || 0));
+
+      const cardX = 160, cardY = 640, cardW = 540, cardH = 810;
+
+      // Póster redondeado
+      ctx.save();
+      roundRect(cardX, cardY, cardW, cardH, 24);
+      ctx.clip();
+      if (posterImg) {
+        ctx.drawImage(posterImg, cardX, cardY, cardW, cardH);
+      } else {
+        ctx.fillStyle = '#2c3440';
+        ctx.fillRect(cardX, cardY, cardW, cardH);
+      }
+      ctx.restore();
+
+      // Avatar circular arriba centrado al póster
+      const avR = 54, avX = cardX + cardW / 2, avY = cardY;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(avX, avY, avR, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+      if (avatarImg) {
+        ctx.drawImage(avatarImg, avX - avR, avY - avR, avR * 2, avR * 2);
+      } else {
+        ctx.fillStyle = '#456';
+        ctx.fillRect(avX - avR, avY - avR, avR * 2, avR * 2);
+      }
+      ctx.restore();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#14181c';
+      ctx.beginPath();
+      ctx.arc(avX, avY, avR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Título
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 44px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(title, cardX + cardW / 2, cardY + cardH + 78);
+
+      // Estrellas verdes
+      const full = Math.floor(rating);
+      const half = rating - full >= 0.5;
+      const starsText = '★'.repeat(full) + (half ? '½' : '');
+      ctx.fillStyle = '#00e054';
+      ctx.font = '700 42px system-ui, sans-serif';
+      ctx.fillText(starsText, cardX + cardW / 2, cardY + cardH + 138);
+
+      // Pie "ON Letterboxd"
+      ctx.fillStyle = '#9ab';
+      ctx.font = '600 22px system-ui, sans-serif';
+      ctx.fillText('ON', cardX + cardW / 2, cardY + cardH + 184);
+      ctx.fillStyle = '#fff';
+      ctx.font = '700 34px system-ui, sans-serif';
+      ctx.fillText('Letterboxd', cardX + cardW / 2, cardY + cardH + 224);
+    }
+
+    document.getElementById('renderBtn').addEventListener('click', draw);
+    document.getElementById('downloadBtn').addEventListener('click', () => {
+      draw();
+      const a = document.createElement('a');
+      a.download = 'letterboxd-story.png';
+      a.href = c.toDataURL('image/png');
+      a.click();
+    });
+
+    draw();
+  </script>
+</body>
+</html>
